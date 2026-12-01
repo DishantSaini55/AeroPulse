@@ -79,7 +79,19 @@ jobs:
         run: npm run build
       - name: Install Chromium for browser tests
         working-directory: apps/web
-        run: npx playwright install --with-deps chromium
+        timeout-minutes: 15
+        run: |
+          for attempt in 1 2 3; do
+            echo "Playwright Chromium setup attempt ${attempt}/3"
+            if npx playwright install --with-deps chromium; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "Playwright Chromium setup failed after 3 attempts" >&2
+              exit 1
+            fi
+            sleep "$((attempt * 10))"
+          done
       - name: Browser tests
         working-directory: apps/web
         run: npm run test:e2e

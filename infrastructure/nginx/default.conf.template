@@ -1,10 +1,18 @@
+resolver ${AEROPULSE_DNS_RESOLVER} valid=10s ipv6=off;
+
+map $http_x_forwarded_proto $aeropulse_forwarded_proto {
+  default $http_x_forwarded_proto;
+  "" $scheme;
+}
+
 upstream aeropulse_api {
-  server api-a:4000 max_fails=2 fail_timeout=5s;
-  server api-b:4000 max_fails=2 fail_timeout=5s;
+  zone aeropulse_api 64k;
+  server ${AEROPULSE_API_HOST}:${AEROPULSE_API_PORT} resolve max_fails=2 fail_timeout=5s;
+  ${AEROPULSE_API_SECONDARY_SERVER}
 }
 
 server {
-  listen 8080;
+  listen ${PORT};
   server_name _;
   root /usr/share/nginx/html;
   index index.html;
@@ -22,7 +30,7 @@ server {
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Proto $aeropulse_forwarded_proto;
     proxy_connect_timeout 1s;
     proxy_read_timeout 60s;
     proxy_next_upstream error timeout http_502 http_503 http_504;
@@ -41,7 +49,7 @@ server {
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Proto $aeropulse_forwarded_proto;
     proxy_connect_timeout 1s;
     proxy_read_timeout 30s;
     proxy_send_timeout 30s;
@@ -56,7 +64,7 @@ server {
     proxy_set_header Connection "upgrade";
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Proto $aeropulse_forwarded_proto;
     proxy_connect_timeout 1s;
     proxy_read_timeout 65s;
     proxy_next_upstream error timeout http_502 http_503 http_504;

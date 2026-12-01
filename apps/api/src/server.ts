@@ -97,7 +97,7 @@ async function stopLeaderJobs() {
   console.log(`AeroPulse instance ${process.env.INSTANCE_ID ?? 'local'} stopped background jobs`);
 }
 leadership = await startLeadership(process.env.REDIS_URL, { onLeader: startLeaderJobs, onFollower: stopLeaderJobs });
-server.listen(port, () => {
+server.listen(port, '0.0.0.0', () => {
   console.log(`AeroPulse API ${process.env.INSTANCE_ID ?? 'local'} listening on http://localhost:${port}; leader=${leadership.isLeader()}`);
 });
 

@@ -1,0 +1,83 @@
+services:
+  - type: keyvalue
+    name: aeropulse-redis
+    region: singapore
+    plan: 256mb
+    maxmemoryPolicy: noeviction
+    persistenceMode: journal-snapshot
+    ipAllowList: []
+
+  - type: pserv
+    name: aeropulse-api
+    runtime: docker
+    region: singapore
+    plan: 0.5c-512mb
+    numInstances: 2
+    dockerContext: .
+    dockerfilePath: apps/api/Dockerfile
+    preDeployCommand: npx prisma migrate deploy
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "4000"
+      - key: LOG_FORMAT
+        value: json
+      - key: TRUST_PROXY_HOPS
+        value: "2"
+      - key: DISABLE_BACKGROUND_JOBS
+        value: "0"
+      - key: TELEMETRY_RETENTION_DAYS
+        value: "90"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: aeropulse-postgres
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: aeropulse-redis
+          type: keyvalue
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: AEROPULSE_API_DISCOVERY_HOST
+        fromService:
+          name: aeropulse-api
+          type: pserv
+          envVarKey: RENDER_DISCOVERY_SERVICE
+
+  - type: web
+    name: aeropulse-web
+    runtime: docker
+    region: singapore
+    plan: 0.5c-512mb
+    dockerContext: .
+    dockerfilePath: apps/web/Dockerfile
+    healthCheckPath: /nginx-health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: AEROPULSE_API_HOST
+        fromService:
+          name: aeropulse-api
+          type: pserv
+          envVarKey: AEROPULSE_API_DISCOVERY_HOST
+      - key: AEROPULSE_API_PORT
+        fromService:
+          name: aeropulse-api
+          type: pserv
+          property: port
+      - key: AEROPULSE_API_SECONDARY_SERVER
+        value: ""
+
+databases:
+  - name: aeropulse-postgres
+    databaseName: aeropulse
+    user: aeropulse
+    region: singapore
+    plan: 0.1c-256mb
+    diskSizeGB: 15
+    postgresMajorVersion: "16"
+    ipAllowList: []

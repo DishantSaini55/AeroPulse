@@ -108,6 +108,11 @@ services:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
+    environment:
+      PORT: 8080
+      AEROPULSE_API_HOST: api-a
+      AEROPULSE_API_PORT: 4000
+      AEROPULSE_API_SECONDARY_SERVER: "server api-b:4000 resolve max_fails=2 fail_timeout=5s;"
     ports:
       - "127.0.0.1:${AEROPULSE_WEB_PORT:-8080}:8080"
     depends_on:

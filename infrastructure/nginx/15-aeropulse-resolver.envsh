@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+
+if [ -z "${AEROPULSE_DNS_RESOLVER:-}" ]; then
+  AEROPULSE_DNS_RESOLVER="$(awk '$1 == "nameserver" { print $2; exit }' /etc/resolv.conf)"
+fi
+
+if [ -z "$AEROPULSE_DNS_RESOLVER" ]; then
+  echo "No DNS resolver found for the AeroPulse Nginx upstream" >&2
+  exit 1
+fi
+
+export AEROPULSE_DNS_RESOLVER

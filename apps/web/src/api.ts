@@ -62,9 +62,10 @@ export type Weather = {
   };
 };
 
-export async function getJson<T>(path: string, allowUnavailable = false, timeoutMs = 10000): Promise<T> {
+export async function getJson<T>(path: string, allowUnavailable = false, timeoutMs = 10000, signal?: AbortSignal): Promise<T> {
   const token = getToken();
-  const response = await fetch(path, { signal: AbortSignal.timeout(timeoutMs), headers: token ? { authorization: `Bearer ${token}` } : {} });
+  const requestSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs);
+  const response = await fetch(path, { signal: requestSignal, headers: token ? { authorization: `Bearer ${token}` } : {} });
   const result = await response.json();
   if (response.status === 401) window.dispatchEvent(new Event('aeropulse:unauthorized'));
   if (!response.ok && !(allowUnavailable && response.status === 503 && result?.source === 'AVIATION_WEATHER_CENTER')) {
@@ -123,7 +124,7 @@ export const getNotifications = async (unread?: boolean) => getJson<{ data: Noti
 export const markNotificationRead = (id: string) => postAction(`/api/v1/notifications/${encodeURIComponent(id)}/read`, {});
 export const markAllNotificationsRead = () => postAction('/api/v1/notifications/read-all', {});
 export type NotificationPreference = { inAppEnabled: boolean; minimumPriority: 'INFORMATION' | 'WARNING' | 'MAJOR' | 'CRITICAL' };
-export const getNotificationPreferences = () => getJson<{ data: NotificationPreference }>('/api/v1/notification-preferences');
+export const getNotificationPreferences = (signal?: AbortSignal) => getJson<{ data: NotificationPreference }>('/api/v1/notification-preferences', false, 10000, signal);
 export const updateNotificationPreferences = async (input: Partial<NotificationPreference>) => { const response = await fetch('/api/v1/notification-preferences', { method: 'PATCH', headers: { 'content-type': 'application/json', authorization: `Bearer ${getToken() ?? ''}` }, body: JSON.stringify(input) }); const result = await response.json(); if (!response.ok) throw new Error(result?.error?.message ?? `HTTP ${response.status}`); return result.data as NotificationPreference; };
 
 export type IncidentStatus = 'DETECTED' | 'ACKNOWLEDGED' | 'ASSIGNED' | 'UNDER_INVESTIGATION' | 'UNDER_REPAIR' | 'VERIFICATION' | 'RESOLVED';

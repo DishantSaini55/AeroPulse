@@ -10,7 +10,7 @@ export function NotificationsPage() {
   const client = useQueryClient(); const [onlyUnread, setOnlyUnread] = useState(false); const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const notices = useQuery({ queryKey: ['notifications', onlyUnread], queryFn: () => getNotifications(onlyUnread ? true : undefined), refetchInterval: 15000 });
-  const preferences = useQuery({ queryKey: notificationPreferencesKey, queryFn: getNotificationPreferences });
+  const preferences = useQuery({ queryKey: notificationPreferencesKey, queryFn: ({ signal }) => getNotificationPreferences(signal) });
   const refresh = async () => { await client.invalidateQueries({ queryKey: ['notifications'] }); };
   const markAll = async () => { setBusy(true); setMessage(''); try { await markAllNotificationsRead(); await refresh(); } catch (error) { setMessage(error instanceof Error ? error.message : 'Unable to update notifications'); } finally { setBusy(false); } };
   const update = async (input: Parameters<typeof updateNotificationPreferences>[0]) => {

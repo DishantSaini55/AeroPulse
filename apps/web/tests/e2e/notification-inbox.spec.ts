@@ -65,8 +65,13 @@ test('inbox reads are scoped, mark-read works, and preferences persist', async (
   let enabled = true;
   let preferenceReadStarted = false;
   let preferenceReadCompleted = false;
+  let preferenceReadFailure: string | null = null;
   let releasePreferenceRead!: () => void;
   const delayedPreferenceRead = new Promise<void>(resolve => { releasePreferenceRead = resolve; });
+  page.on('requestfailed', request => {
+    const url = new URL(request.url());
+    if (url.pathname === '/api/v1/notification-preferences' && request.method() === 'GET') preferenceReadFailure = request.failure();
+  });
   await page.addInitScript(() => sessionStorage.setItem('aeropulse-token', 'local-test-token'));
   await page.route('**/socket.io/**', route => route.abort());
   await page.route('**/api/v1/**', async route => {
@@ -87,6 +92,7 @@ test('inbox reads are scoped, mark-read works, and preferences persist', async (
         preferenceReadStarted = true;
         await delayedPreferenceRead;
         preferenceReadCompleted = true;
+        if (route.request().failure()) return;
         body = { data: { inAppEnabled: valueAtReadStart, minimumPriority: 'INFORMATION' } };
       }
     }
@@ -107,7 +113,11 @@ test('inbox reads are scoped, mark-read works, and preferences persist', async (
   await expect(page.getByText('0 unread')).toBeVisible();
   await page.getByLabel('Enabled').uncheck();
   await expect(page.getByLabel('Enabled')).not.toBeChecked();
-  releasePreferenceRead();
+  try {
+    await expect.poll(() => preferenceReadFailure).not.toBeNull();
+  } finally {
+    releasePreferenceRead();
+  }
   await expect.poll(() => preferenceReadCompleted).toBe(true);
   await expect(page.getByLabel('Enabled')).not.toBeChecked();
   await page.setViewportSize({ width: 393, height: 852 });

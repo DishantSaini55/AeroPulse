@@ -14,10 +14,10 @@ export function NotificationsPage() {
   const refresh = async () => { await client.invalidateQueries({ queryKey: ['notifications'] }); };
   const markAll = async () => { setBusy(true); setMessage(''); try { await markAllNotificationsRead(); await refresh(); } catch (error) { setMessage(error instanceof Error ? error.message : 'Unable to update notifications'); } finally { setBusy(false); } };
   const update = async (input: Parameters<typeof updateNotificationPreferences>[0]) => {
-    const pendingReadCancelled = client.cancelQueries({ queryKey: notificationPreferencesKey });
     const previous = client.getQueryData<{ data: Awaited<ReturnType<typeof updateNotificationPreferences>> }>(notificationPreferencesKey);
     const current = previous?.data ?? { inAppEnabled: true, minimumPriority: 'INFORMATION' as const };
     client.setQueryData(notificationPreferencesKey, { data: { ...current, ...input } });
+    const pendingReadCancelled = client.cancelQueries({ queryKey: notificationPreferencesKey }, { revert: false });
     try { await pendingReadCancelled; const saved = await updateNotificationPreferences(input); client.setQueryData(notificationPreferencesKey, { data: saved }); }
     catch (error) {
       if (previous) client.setQueryData(notificationPreferencesKey, previous);

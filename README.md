@@ -8,7 +8,7 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 
-[Live demo](https://aeropulse.eastasia.cloudapp.azure.com/) | [Screenshots](docs/prompt-9-browser-review/) | [CI workflow](https://github.com/DishantSaini55/AeroPulse/actions/workflows/ci.yml)
+[Live demo](https://aeropulse.eastasia.cloudapp.azure.com/) | [Screenshots](screenshots/) | [CI workflow](https://github.com/DishantSaini55/AeroPulse/actions/workflows/ci.yml)
 
 > **Simulation only.** AeroPulse is a portfolio project, not an airport operations system. Equipment telemetry and events are simulated and must not be used for operational or aviation decisions. Weather is a separate public observation.
 
@@ -25,7 +25,6 @@
 - [Testing and runtime verification](#testing-and-runtime-verification)
 - [Security and operating limits](#security-and-operating-limits)
 - [Repository layout](#repository-layout)
-- [Documentation](#documentation)
 
 ## Overview
 
@@ -35,7 +34,7 @@ The optional demo seed creates ten logical systems and twenty simulated devices.
 
 | Desktop | Mobile |
 | --- | --- |
-| ![AeroPulse overview on desktop](docs/prompt-9-browser-review/overview-desktop.png) | ![AeroPulse overview on mobile](docs/prompt-9-browser-review/overview-mobile.png) |
+| ![AeroPulse overview on desktop](screenshots/overview-desktop.png) | ![AeroPulse overview on mobile](screenshots/overview-mobile.png) |
 
 ## Application capabilities
 
@@ -341,7 +340,7 @@ npm.cmd run verify:notifications:redis
 
 The browser harness verifies an authenticated inbox, read state, saved preferences, and live Socket.IO invalidation. The Redis harness runs two API instances, interrupts and restores Redis, and checks that exactly one notification dispatcher leader resumes and pending delivery reaches both backends. Both use temporary test records and clean them up.
 
-`apps/api/scripts/benchmark-local.mjs` is a bounded, read-only probe for a loopback API. It requires `BENCH_URL` and `BENCH_TOKEN`, allows only the monitoring snapshot, alarm list, and notification inbox GET routes, and reports throughput, status counts, and p50/p95/p99 latency. It accepts at most 1,000 requests and 20 concurrent workers. The runtime benchmark runner is constrained to the isolated loopback test database and writes a JSON results file; review the output before recording a new measurement. See the [performance report](docs/performance-benchmark-2026-11-27.md) for recorded measurements.
+`apps/api/scripts/benchmark-local.mjs` is a bounded, read-only probe for a loopback API. It requires `BENCH_URL` and `BENCH_TOKEN`, allows only the monitoring snapshot, alarm list, and notification inbox GET routes, and reports throughput, status counts, and p50/p95/p99 latency. It accepts at most 1,000 requests and 20 concurrent workers. The runtime benchmark runner is constrained to the isolated loopback test database and writes a JSON results file; review the output before recording a new measurement.
 
 ## Security and operating limits
 
@@ -363,15 +362,9 @@ AeroPulse/
 |   `-- web/                 React console, unit/audio tests, Playwright, Vite build
 |-- infrastructure/nginx/   Reverse proxy and API failover routing
 |-- packages/shared/         Shared package code
-|-- docs/                    Engineering reports, measurements, screenshots
+|-- screenshots/             Desktop and mobile README screenshots
 |-- .github/workflows/       CI configuration
 `-- docker-compose.yml       Local multi-instance demonstration
 ```
-
-## Documentation
-
-- [Engineering report](docs/final-engineering-report.md)
-- [Performance measurements](docs/performance-benchmark-2026-11-27.md)
-- [Desktop and mobile screenshot gallery](docs/prompt-9-browser-review/)
 
 Built by [Dishant Saini](https://github.com/DishantSaini55).

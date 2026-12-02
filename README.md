@@ -15,6 +15,8 @@
   A full-stack portfolio simulation for monitoring paired airport-support systems, investigating faults, managing incidents, and demonstrating resilient real-time delivery.
 </p>
 
+<p><a href="https://aeropulse.eastasia.cloudapp.azure.com/"><strong>Open the Azure-hosted demo</strong></a></p>
+
 <p><strong>Simulation only.</strong> AeroPulse is not connected to operational airport systems, confidential data, or aviation decision-making.</p>
 
 </div>
@@ -63,6 +65,16 @@ flowchart LR
 
 **React** renders operational views. **Express** owns validation, permissions, and domain rules. **PostgreSQL + Prisma** store durable history and constraints. **Socket.IO** delivers fresh events while REST remains the authoritative state. **Redis** shares events and elects one background-job leader. **Docker Compose** demonstrates two API instances behind Nginx.
 
+## Interface preview
+
+The operations console was reviewed at desktop and 393×852 mobile sizes across 15 primary pages. These screenshots show simulated data, not live aviation operations:
+
+| Operations overview (desktop) | Operations overview (mobile) |
+|---|---|
+| ![AeroPulse overview desktop](docs/prompt-9-browser-review/overview-desktop.png) | ![AeroPulse overview mobile](docs/prompt-9-browser-review/overview-mobile.png) |
+
+Browse the [desktop and mobile screenshot gallery](docs/prompt-9-browser-review/).
+
 ## Highlights
 
 - **Resilient operations:** active-standby failover, heartbeat monitoring, durable failover history, and controlled manual failback.
@@ -80,7 +92,7 @@ The current implementation includes a TypeScript Express API, PostgreSQL/Prisma 
 | Method | Endpoint | Description |
 | --- | --- | --- |
 | GET | `/api/v1/health` | API availability |
-| POST | `/api/v1/auth/login` | Sign in and receive an eight-hour JWT |
+| POST | `/api/v1/auth/login` | Sign in and receive a short-lived JWT |
 | GET | `/api/v1/auth/me` | Current account |
 | GET, POST | `/api/v1/users` | List and create accounts (administrator) |
 | PATCH | `/api/v1/users/:id` | Change account role, name or active state (administrator) |
@@ -146,16 +158,18 @@ PDF generation uses PDFKit and bundled SIL Open Font License fonts for Latin and
 
 ## Docker multi-instance demonstration
 
-Docker Compose starts PostgreSQL, Redis, a one-time migration/seed job, `api-a`, `api-b`, and Nginx-hosted web at `http://127.0.0.1:8080`. The API instances share PostgreSQL. Redis provides the Socket.IO adapter, so an event emitted by the single background-job leader reaches clients connected to either API. A Redis lease (`aeropulse:leader`) permits only one instance to run the simulator, diagnostics, alarm sync, redundancy checks and weather refresh. The active leader renews its 10-second lease every 3 seconds; if it stops, the other instance can acquire the lease and start those jobs. Simulator control requests are broadcast through Redis so a request served by either API reaches the leader.
+Docker Compose starts PostgreSQL, password-protected Redis, a one-time migration job, `api-a`, `api-b`, and Nginx-hosted web at `http://127.0.0.1:8080` (loopback only by default). The API instances share PostgreSQL. Redis provides the Socket.IO adapter, so an event emitted by the single background-job leader reaches clients connected to either API. A Redis lease (`aeropulse:leader`) permits only one instance to run the simulator, diagnostics, alarm sync, redundancy checks and weather refresh. The active leader renews its 10-second lease every 3 seconds; if it stops, the other instance can acquire the lease and start those jobs. Simulator control requests are broadcast through Redis so a request served by either API reaches the leader.
 
-Set a local Docker-only secret before starting; it is intentionally not committed:
+Set three distinct URL-safe local secrets (at least 32 characters) before starting; they are intentionally not committed:
 
 ```powershell
 $env:AEROPULSE_JWT_SECRET = "use-a-unique-secret-with-at-least-32-bytes"
+$env:AEROPULSE_DB_PASSWORD = "use-a-different-unique-url-safe-secret"
+$env:AEROPULSE_REDIS_PASSWORD = "use-a-third-unique-url-safe-secret"
 docker compose up --build -d
 ```
 
-Check `docker compose ps`, then open `http://127.0.0.1:8080`. Seeded inventory is available; create an account with the existing local bootstrap workflow after the stack starts. To demonstrate HTTP continuity, keep the browser open, run `docker compose stop api-a`, and refresh an API-backed page. Nginx retries the remaining healthy API. Restart it with `docker compose start api-a`. To remove containers while retaining volumes, run `docker compose down`; append `-v` only when you explicitly want to erase Docker demo database and Redis data.
+Check `docker compose ps`, then seed the illustrative inventory once with `docker compose --profile demo-seed run --rm seed`; schema migration does not seed production startup. Create an account with the local bootstrap workflow after the stack starts. To demonstrate HTTP continuity, keep the browser open, run `docker compose stop api-a`, and refresh an API-backed page. Nginx retries the remaining healthy API. Restart it with `docker compose start api-a`. For ordinary shutdown, run `docker compose down`; this keeps database and Redis volumes. Do not use volume-removal options as part of routine cleanup.
 
 The Docker PostgreSQL database is separate from the existing local development database. Bootstrap its first administrator once before signing in:
 
@@ -205,7 +219,7 @@ docker compose -f ../../docker-compose.test.yml up -d --wait
 npm.cmd run test:local
 ```
 
-The test setup uses the separate `aeropulse_test` database and `aeropulse-test-data` volume on `127.0.0.1:55432`. When finished, run `docker compose -f ../../docker-compose.test.yml down`. Append `-v` only when you intentionally want to erase test data.
+The test setup uses the separate `aeropulse_test` database and `aeropulse-test-data` volume on `127.0.0.1:55432`. When finished, run `docker compose -f ../../docker-compose.test.yml down`; this stops the test containers and preserves the volume.
 
 With both servers running, set `REALTIME_TOKEN` to a valid token from `POST /api/v1/auth/login`, then run `npm.cmd run check:realtime` from `apps/web` to verify a telemetry batch through the Vite websocket proxy.
 
@@ -215,9 +229,13 @@ On systems where the `npm` PowerShell shim works, `npm` can replace `npm.cmd`. T
 
 The API limits login attempts and authenticated mutation requests, hashes passwords with bcrypt, validates JWT issuer/audience/algorithm, uses strict request validation and 16 KB JSON bodies, disables Express branding, and sends browser hardening headers including CSP, `nosniff`, frame denial and referrer policy. Every response includes `X-Request-Id`. Set `LOG_FORMAT=json` for structured request logs; logs exclude passwords, tokens and request bodies. In Docker production mode, telemetry retention is enabled for 90 days. Set `TELEMETRY_RETENTION_DAYS` only after deciding the retention period for your environment.
 
-GitHub Actions in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) starts PostgreSQL, runs migrations and seed data, executes API tests serially, checks frontend lint, unit and audio tests, builds the web app, runs desktop/mobile Chromium browser tests, and validates Compose syntax. Failed browser traces are retained briefly as CI artifacts. Dependabot checks npm and GitHub Actions dependencies monthly. CI verifies this repository; it does not publish a public deployment. Deploy the Compose stack only to infrastructure you control, set secrets through that platform’s secret store, terminate TLS at a reverse proxy or load balancer, and restrict database/Redis access to the private network.
+GitHub Actions in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) starts PostgreSQL, runs migrations and seed data, executes API tests serially, checks frontend lint, unit and audio tests, builds the web app, runs desktop/mobile Chromium browser tests, and validates Compose syntax. Failed browser traces are retained briefly as CI artifacts. Dependabot checks npm and GitHub Actions dependencies monthly. CI validates the repository; it does not deploy the Azure demo. For self-hosted deployments, use the platform’s secret store, terminate TLS at a reverse proxy or load balancer, and keep database/Redis access private.
 
-The browser test currently checks sign-in gating and notification inbox interactions with intercepted API responses. For local checks from `apps/web`, run `npm.cmd run lint`, `npm.cmd run test:unit`, `npm.cmd run test:audio`, and `npm.cmd run test:e2e` after installing Chromium with `npx.cmd playwright install chromium`. The live two-backend notification recovery exercise and public deployment hardening remain separate acceptance gates. An isolated, read-only load probe is available at `apps/api/scripts/benchmark-local.mjs`; it requires a loopback `BENCH_URL` and a `BENCH_TOKEN` and permits only three specified GET endpoints. It does not make a performance claim until measurements are recorded.
+The browser suite covers sign-in gating, responsive page views and notification inbox interactions with intercepted API responses; it is not a live-service integration test. The live two-backend notification recovery and local-only adapters were separately verified under Prompt 6. For local checks from `apps/web`, run `npm.cmd run lint`, `npm.cmd run test:unit`, `npm.cmd run test:audio`, and `npm.cmd run test:e2e` after installing Chromium with `npx.cmd playwright install chromium`. The reproducible, bounded runtime benchmark entry point is `apps/api/scripts/benchmark-runtime.mjs`; measured results and limitations are recorded in `docs/performance-benchmark-2026-11-27.md`.
+
+The current measured benchmark and caveats are documented in [`docs/performance-benchmark-2026-11-27.md`](docs/performance-benchmark-2026-11-27.md); the result files and historical notes remain explicitly local/simulation evidence. Deployment, migration, recovery and operator demo procedures are in [`docs/operations-guide.md`](docs/operations-guide.md). The endpoint catalog is [`docs/api-reference.md`](docs/api-reference.md), and the complete bilingual interview pack is in [`docs/interview-preparation/`](docs/interview-preparation/).
+
+Root Compose now requires three separate URL-safe secrets: `AEROPULSE_DB_PASSWORD`, `AEROPULSE_REDIS_PASSWORD` and `AEROPULSE_JWT_SECRET`. Database migrations run separately from demo seeding; seed only through the explicit `demo-seed` profile when preparing a local demo. The web port binds to loopback by default. Compose is not a public production deployment; an authorized operator must provide TLS ingress, managed secrets, backup/restore, monitoring and infrastructure availability controls.
 
 Example request:
 

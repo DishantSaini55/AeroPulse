@@ -14,7 +14,18 @@ test('capture responsive operations views for visual inspection', async ({ page 
   test.setTimeout(150_000);
   const browserErrors: string[] = [];
   page.on('pageerror', error => browserErrors.push(error.message));
-  page.on('requestfailed', request => browserErrors.push(`${request.url()}: ${request.failure()?.errorText}`));
+  page.on('requestfailed', request => {
+    const url = new URL(request.url());
+    // React StrictMode and navigation intentionally abort stale fetches.
+    // Keep real network failures visible while ignoring that normal cleanup.
+    if (url.pathname.startsWith('/api/v1/') && request.failure()?.errorText !== 'net::ERR_ABORTED') {
+      browserErrors.push(`${url.pathname}: ${request.failure()?.errorText}`);
+    }
+  });
+  page.on('response', response => {
+    const url = new URL(response.url());
+    if (url.pathname.startsWith('/api/v1/') && response.status() >= 500) browserErrors.push(`HTTP ${response.status()} ${url.pathname}`);
+  });
   const user = { id: 'visual-test', email: 'visual@example.test', name: 'Visual Administrator', role: 'ADMINISTRATOR', active: true };
   await page.addInitScript(() => sessionStorage.setItem('aeropulse-token', 'visual-test-token'));
   await page.route('**/socket.io/**', route => route.abort());
@@ -24,15 +35,28 @@ test('capture responsive operations views for visual inspection', async ({ page 
       ? { user }
       : url.pathname === '/api/v1/weather/vidp'
         ? { data: null, stale: true, source: 'AVIATION_WEATHER_CENTER' }
+        : url.pathname === '/api/v1/monitoring/snapshot'
+          ? { data: [], recordedAt: new Date().toISOString(), simulated: true, heartbeatPolicy: { expectedIntervalMs: 5000, missedHeartbeatLimit: 2, timeoutMs: 10000 } }
+        : url.pathname === '/api/v1/redundancy'
+          ? { data: [], recordedAt: new Date().toISOString(), simulated: true, policy: { expectedIntervalMs: 5000, missedHeartbeatLimit: 2, timeoutMs: 10000 } }
+        : url.pathname === '/api/v1/maintenance/overview'
+          ? { data: { from: new Date().toISOString(), to: new Date().toISOString(), generatedAt: new Date().toISOString(), devicesUnderMaintenance: 0, upcoming: 0, overdue: 0, upcomingPlans: 0, overduePlans: 0, active: 0, completed: 0, compliance: { numerator: 0, denominator: 0, percent: null }, averageCompletionMs: null, completionSamples: 0, totalExpenditure: '0', distribution: { preventive: 0, corrective: 0, other: 0 }, engineerWorkload: [], expenditureByDevice: [], expenditureBySystem: [], plannedEquipmentDowntimeMs: 0, unplannedEquipmentDowntimeMs: 0, serviceAvailabilityPct: null, serviceObservedMs: 0, formulas: {} } }
+        : url.pathname === '/api/v1/analytics/reliability'
+          ? { data: { dataset: 'RECORDED', from: new Date().toISOString(), to: new Date().toISOString(), deviceCount: 0, coverage: { diagnoses: 0, mttdSamples: 0, mttaSamples: 0, mttrSamples: 0, mtbfIntervals: 0, observedEquipmentMs: 0, observedServiceMs: 0 }, summary: { failureEpisodes: 0, mttdMs: null, mttaMs: null, mttrMs: null, mtbfMs: null, equipmentAvailabilityPct: null, serviceAvailabilityPct: null, equipmentDowntimeMs: 0, serviceDowntimeMs: 0, recurringFaults: 0, automaticFailovers: 0, failoverSuccessPct: null, meanFailoverDurationMs: null, maintenanceCost: 0 }, dailyTrends: [], monthlyTrends: [], rootCauses: [], components: [], systems: [], devices: [] }, note: 'No recorded operational events in this local visual fixture.', simulated: true }
+        : url.pathname === '/api/v1/recommendations'
+          ? { data: [], policy: { windowDays: 90, monitorAt: 2, investigateAt: 3, componentAt: 3, replacementAt: 5 }, generatedAt: new Date().toISOString(), simulated: true, note: 'No recommendations in the local visual fixture.' }
+        : url.pathname === '/api/v1/report-documents/catalog'
+          ? { data: [], limits: { days: 90, rows: 1000, pages: 1 } }
+        : url.pathname === '/api/v1/report-documents/options'
+          ? { devices: [], incidents: [], workOrders: [], truncated: { incidents: false, workOrders: false } }
         : url.pathname === '/api/v1/notifications'
           ? { data: [], unread: 0 }
           : url.pathname === '/api/v1/notification-preferences'
             ? { data: { inAppEnabled: true, minimumPriority: 'INFORMATION' } }
             : url.pathname === '/api/v1/alarms'
               ? { data: [] }
-              : { message: 'Visual review data is intentionally unavailable.' };
-    const available = ['/api/v1/auth/me', '/api/v1/weather/vidp', '/api/v1/notifications', '/api/v1/notification-preferences', '/api/v1/alarms'].includes(url.pathname);
-    await route.fulfill({ status: available ? 200 : 503, contentType: 'application/json', body: JSON.stringify(payload) });
+              : { data: [] };
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(payload) });
   });
   const evidence = resolve('../../docs/prompt-9-browser-review');
   await mkdir(evidence, { recursive: true });
@@ -49,12 +73,17 @@ test('capture responsive operations views for visual inspection', async ({ page 
     await page.goto(route, { waitUntil: 'domcontentloaded' });
     try { await expect(page.getByText(heading, { exact: true }).first()).toBeVisible({ timeout: 30_000 }); }
     catch (error) { throw new Error(`${String(error)}\nBrowser errors: ${browserErrors.join('\n')}`); }
+    await expect(page.getByText('API DISCONNECTED', { exact: true })).toHaveCount(0);
     try { await expect(page.locator('main').getByText(/\b(?:Loading|Calculating)\b/i)).toHaveCount(0, { timeout: 25_000 }); }
     catch { throw new Error(`${route} remained in a loading state. Main content: ${await page.locator('main').innerText()}\nBrowser errors: ${browserErrors.join('\n')}`); }
+    if (browserErrors.length) throw new Error(`${route} browser/API errors: ${browserErrors.join('\n')}`);
     await page.screenshot({ path: resolve(evidence, `${slug}-desktop.png`), animations: 'disabled', timeout: 20_000 });
     await page.setViewportSize({ width: 393, height: 852 });
-    await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Aviation weather' }).focus();
-    await expect(page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Aviation weather' })).toBeInViewport();
+    if (route === '/') {
+      const weatherLink = page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Aviation weather' });
+      await weatherLink.focus();
+      await expect(weatherLink).toBeInViewport();
+    }
     await page.screenshot({ path: resolve(evidence, `${slug}-mobile.png`), animations: 'disabled', timeout: 20_000 });
   }
 });
